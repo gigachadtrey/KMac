@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>KDEDock</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.custom.kdedock</string>
+	<key>CFBundleName</key>
+	<string>KDE Dock</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Used for Sleep, Restart, Dark Mode and Empty Trash.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>The KDE panel connects, disconnects and switches Bluetooth when you ask it to.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>The Wi-Fi network name and signal strength in the taskbar.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>The Wi-Fi network name and signal strength in the taskbar.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Recording the microphone in Spectacle screen recordings.</string>
+</dict>
+</plist>

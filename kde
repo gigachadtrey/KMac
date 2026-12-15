@@ -1,0 +1,41 @@
+#!/bin/sh
+# kde          start the KDE panel
+# kde stop     quit it and put the normal Dock back
+# kde restart
+# kde permissions   walk through the macOS privacy settings the panel needs
+SELF="$0"; while [ -L "$SELF" ]; do T=$(readlink "$SELF"); case "$T" in /*) SELF="$T";; *) SELF="$(dirname "$SELF")/$T";; esac; done
+HERE="$(cd "$(dirname "$SELF")" && pwd)"
+APP="$HERE/build/KDEDock.app"
+BIN="$APP/Contents/MacOS/KDEDock"
+[ -x "$BIN" ] || { echo "Not built yet. Run ./install.sh in $HERE first." >&2; exit 1; }
+stop() {
+    pkill -TERM -f "$BIN" || return 1
+    while pgrep -f "$BIN" >/dev/null; do sleep 0.2; done
+}
+start() {
+    if pgrep -f "$BIN" >/dev/null; then echo "KDE panel is already running."; return; fi
+    # A new session, so closing this terminal doesn't quit the panel.
+    perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' "$BIN" >/tmp/kde-panel.log 2>&1 </dev/null &
+    echo "KDE panel started."
+}
+permissions() {
+    APP="${BIN%/Contents/MacOS/KDEDock}"
+    OUT=/tmp/kde-perm.out
+    rm -f /tmp/kde-perm.skip "$OUT"; : > "$OUT"
+    echo "Asking macOS for each permission as KDE Dock, one at a time."
+    # It must run as the app, not as this terminal, or macOS would list the wrong program.
+    open -n --stdout "$OUT" --stderr "$OUT" "$APP" --args --permissions
+    tail -f "$OUT" &
+    TAIL=$!
+    while pgrep -f "$BIN --permissions" >/dev/null; do
+        if read -t 1 _; then touch /tmp/kde-perm.skip; fi
+    done
+    sleep 0.5; kill $TAIL 2>/dev/null
+}
+case "${1:-start}" in
+    permissions) permissions ;;
+    start) start ;;
+    stop) stop && echo "KDE panel stopped." || echo "KDE panel is not running." ;;
+    restart) stop; start ;;
+    *) echo "usage: kde [start|stop|restart|permissions]" >&2; exit 2 ;;
+esac

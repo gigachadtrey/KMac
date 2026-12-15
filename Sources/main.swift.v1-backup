@@ -1,0 +1,396 @@
+import AppKit
+import CoreAudio
+import IOKit.ps
+import Network
+
+// Metrics and colours are copied from unkernel.dev's docked (non-floating) KDE panel.
+let barHeight: CGFloat = 46
+func rgb(_ hex: Int, _ a: CGFloat = 1) -> NSColor {
+    NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255,
+            blue: CGFloat(hex & 255) / 255, alpha: a)
+}
+let kWindow = rgb(0x202326), kFrame = rgb(0x4c4e51), kText = rgb(0xfcfcfc), kBlue = rgb(0x3daee9)
+
+// MARK: - Icons (Breeze paths and the same stroke icons unkernel.dev uses)
+
+func svg(_ box: Int, _ body: String) -> NSImage {
+    let s = "<svg xmlns='http://www.w3.org/2000/svg' width='\(box)' height='\(box)' viewBox='0 0 \(box) \(box)'>\(body)</svg>"
+    return NSImage(data: Data(s.utf8)) ?? NSImage()
+}
+func filled(_ box: Int, _ d: String) -> NSImage { svg(box, "<path d='\(d)' fill='#000'/>") }
+func stroked(_ body: String) -> NSImage {
+    svg(24, "<g fill='none' stroke='#000' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'>\(body)</g>")
+}
+let kickoffIcon = filled(22, "M7 3C6.4 3 6 3.4 6 4C6 4.5 6.4 5 7 5C7.5 5 8 4.5 8 4C8 3.4 7.8 3 7 3zM14 3L12 5L15 8L12 11L14 13L17 10L19 8L14 3zM4.5 9C3.7 9 3 9.7 3 10.5C3 11.3 3.7 12 4.5 12C5.3 12 6 11.3 6 10.5C6 9.7 5.3 9 4.5 9zM9 15C7.9 15 7 15.9 7 17C7 18.1 7.9 19 9 19C10.1 19 11 18.1 11 17C11 15.9 10.1 15 9 15z")
+let arrowIcon = filled(16, "M8 4.293l-6 6 .707.707L8 5.707 13.293 11l.707-.707-6-6z")
+let desktopIcon = filled(22, "M3 3L3 19L19 19L19 3L3 3zM4 4L18 4L18 18L4 18L4 4zM5 16L5 17L17 17L17 16L5 16z")
+let netIcon = stroked("<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z'/>")
+let speaker = "<path d='M3.5 9.5h3.5L11.5 5.5v13L7 14.5H3.5z'/>"
+let soundIcon = stroked(speaker + "<path d='M15 9c1.5 1.7 1.5 4.3 0 6M18 6.5c3 3.2 3 7.8 0 11'/>")
+let muteIcon = stroked(speaker + "<path d='M15 9.5l5 5M20 9.5l-5 5'/>")
+func batteryIcon(_ level: Int, charging: Bool) -> NSImage {
+    let w = max(1.0, 13.0 * Double(level) / 100)
+    return stroked("<rect x='2.5' y='7' width='17' height='10' rx='1.5'/><path d='M21.5 10v4'/><rect x='4.5' y='9' width='\(w)' height='6' fill='#000' stroke='none'/>"
+                   + (charging ? "<path d='M12 3l-2 4h4l-2 4'/>" : ""))
+}
+
+// MARK: - System state
+
+func isMuted() -> Bool {
+    var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &device)
+    var mute: UInt32 = 0
+    size = UInt32(MemoryLayout<UInt32>.size)
+    addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
+        mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    return AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &mute) == noErr && mute == 1
+}
+func battery() -> (Int, Bool)? {
+    let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
+    for s in IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef] {
+        if let d = IOPSGetPowerSourceDescription(info, s)?.takeUnretainedValue() as? [String: Any],
+           let level = d[kIOPSCurrentCapacityKey] as? Int {
+            return (level, d[kIOPSIsChargingKey] as? Bool ?? false)
+        }
+    }
+    return nil
+}
+
+// MARK: - The real Dock
+// macOS only lets Apple's Dock reserve screen space. So it stays visible, shrunk to the
+// panel's height, hidden behind the panel. Its old settings are saved and put back on quit.
+
+enum RealDock {
+    static let domain = "com.apple.dock" as CFString
+    static let keys = ["autohide", "tilesize", "magnification", "orientation", "launchanim"]
+    static let backup = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/KDEDock-dock-backup.plist")
+
+    static func get(_ key: String) -> Any? { CFPreferencesCopyAppValue(key as CFString, domain) }
+    static func set(_ key: String, _ value: Any?) {
+        CFPreferencesSetAppValue(key as CFString, value as CFPropertyList?, domain)
+    }
+    static func restartDock() {
+        CFPreferencesAppSynchronize(domain)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
+        p.arguments = ["Dock"]
+        try? p.run()
+        p.waitUntilExit()
+    }
+    static func reserve(tileSize: Int) {
+        // A backup left by a crash holds the true originals, so never overwrite it.
+        if !FileManager.default.fileExists(atPath: backup.path) {
+            var saved: [String: Any] = [:]
+            for k in keys { if let v = get(k) { saved[k] = v } }
+            (saved as NSDictionary).write(to: backup, atomically: true)
+        }
+        set("autohide", false); set("magnification", false); set("launchanim", false)
+        set("orientation", "bottom"); set("tilesize", tileSize)
+        restartDock()
+    }
+    static func restore() {
+        guard let saved = NSDictionary(contentsOf: backup) as? [String: Any] else { return }
+        for k in keys { set(k, saved[k]) }
+        restartDock()
+        try? FileManager.default.removeItem(at: backup)
+    }
+}
+
+// MARK: - Panel view
+
+struct Task {
+    let id: String, name: String, icon: NSImage, url: URL?
+    let app: NSRunningApplication?
+}
+
+enum Hit: Equatable { case kickoff, task(Int), net, sound, battery, arrow, clock, desktop }
+
+final class PanelView: NSView {
+    var tasks: [Task] = []
+    var hover: Hit?
+    var zones: [(Hit, NSRect)] = []
+    var online = true
+    var peeked: [NSRunningApplication] = []
+    let monitor = NWPathMonitor()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addTrackingArea(NSTrackingArea(rect: .zero,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        monitor.pathUpdateHandler = { [weak self] p in
+            DispatchQueue.main.async { self?.online = p.status == .satisfied; self?.needsDisplay = true }
+        }
+        monitor.start(queue: .global())
+    }
+    required init?(coder: NSCoder) { nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func refresh() {
+        let running = NSWorkspace.shared.runningApplications.filter {
+            $0.activationPolicy == .regular && $0.bundleIdentifier != nil
+        }
+        var ids = ["com.apple.finder"]
+        let pinned = RealDock.get("persistent-apps") as? [[String: Any]] ?? []
+        ids += pinned.compactMap { ($0["tile-data"] as? [String: Any])?["bundle-identifier"] as? String }
+        ids += running.compactMap { $0.bundleIdentifier }
+        var seen = Set<String>()
+        tasks = ids.compactMap { id in
+            guard seen.insert(id).inserted else { return nil }
+            let app = running.first { $0.bundleIdentifier == id }
+            guard let url = app?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+            let name = app?.localizedName ?? FileManager.default.displayName(atPath: url.path)
+            return Task(id: id, name: name, icon: NSWorkspace.shared.icon(forFile: url.path), url: url, app: app)
+        }
+        needsDisplay = true
+    }
+
+    func tint(_ image: NSImage, _ color: NSColor, in r: NSRect) {
+        let out = NSImage(size: r.size, flipped: false) { b in
+            image.draw(in: b)
+            color.set()
+            b.fill(using: .sourceAtop)
+            return true
+        }
+        out.draw(in: r)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        kWindow.setFill(); bounds.fill()
+        kFrame.setFill(); NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
+
+        zones = []
+        let y = (bounds.height - barHeight) / 2
+        func zone(_ hit: Hit, _ x: CGFloat, _ w: CGFloat) -> NSRect {
+            let r = NSRect(x: x, y: y, width: w, height: barHeight)
+            zones.append((hit, r))
+            return r
+        }
+        func icon(_ img: NSImage, _ size: CGFloat, _ r: NSRect, _ hit: Hit) {
+            tint(img, hover == hit ? kBlue : kText,
+                 in: NSRect(x: r.midX - size / 2, y: r.midY - size / 2, width: size, height: size))
+        }
+
+        // Right side, laid out from the screen edge inwards.
+        var x = bounds.width - 4 - 34
+        icon(desktopIcon, 22, zone(.desktop, x, 34), .desktop)
+
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US")
+        f.dateFormat = "h:mm a"
+        let time = f.string(from: Date())
+        f.dateFormat = "M/d/yyyy"
+        let date = f.string(from: Date())
+        func font(_ s: CGFloat) -> NSFont {
+            NSFont(name: "NotoSans-Regular", size: s) ?? .monospacedDigitSystemFont(ofSize: s, weight: .regular)
+        }
+        let big: [NSAttributedString.Key: Any] = [.font: font(18), .foregroundColor: kText]
+        let small: [NSAttributedString.Key: Any] = [.font: font(13.33), .foregroundColor: kText]
+        let ts = (time as NSString).size(withAttributes: big), ds = (date as NSString).size(withAttributes: small)
+        let cw = max(72, ceil(max(ts.width, ds.width)) + 12)
+        x -= cw + 2
+        let c = zone(.clock, x, cw)
+        (time as NSString).draw(at: NSPoint(x: c.midX - ts.width / 2, y: c.midY - 3), withAttributes: big)
+        (date as NSString).draw(at: NSPoint(x: c.midX - ds.width / 2, y: c.midY - 18), withAttributes: small)
+
+        x -= 26; icon(arrowIcon, 16, zone(.arrow, x, 26), .arrow)
+        if let (level, charging) = battery() { x -= 30; icon(batteryIcon(level, charging: charging), 22, zone(.battery, x, 30), .battery) }
+        x -= 30; icon(isMuted() ? muteIcon : soundIcon, 22, zone(.sound, x, 30), .sound)
+        x -= 30
+        let n = zone(.net, x, 30)
+        tint(netIcon, hover == .net ? kBlue : kText.withAlphaComponent(online ? 1 : 0.4),
+             in: NSRect(x: n.midX - 11, y: n.midY - 11, width: 22, height: 22))
+        let trayStart = x - 4
+
+        // Left side: launcher, then the icons-only task manager.
+        icon(kickoffIcon, 24, zone(.kickoff, 4, 42), .kickoff)
+        let start: CGFloat = 48
+        let w = min(54, (trayStart - start) / CGFloat(max(1, tasks.count)))
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        for (i, t) in tasks.enumerated() {
+            let r = zone(.task(i), start + CGFloat(i) * w, w)
+            var fill: NSColor?, line: NSColor?
+            if hover == .task(i) { fill = kBlue.withAlphaComponent(0.34); line = kBlue }
+            else if let app = t.app {
+                if app.isHidden { fill = kText.withAlphaComponent(0.08); line = fill }
+                else if app.processIdentifier == front { fill = kBlue.withAlphaComponent(0.45); line = kBlue.withAlphaComponent(0.9) }
+                else { fill = kText.withAlphaComponent(0.15); line = kText.withAlphaComponent(0.33) }
+            }
+            let cell = r.insetBy(dx: 1, dy: 0)
+            if let fill = fill { fill.setFill(); cell.fill(using: .sourceOver) }
+            if let line = line {
+                line.setFill()
+                NSRect(x: cell.minX, y: cell.maxY - 3, width: cell.width, height: 3).fill(using: .sourceOver)
+            }
+            let s = min(32, w - 4)
+            t.icon.draw(in: NSRect(x: r.midX - s / 2, y: r.midY - s / 2, width: s, height: s))
+        }
+    }
+
+    // MARK: Mouse
+
+    func hit(_ e: NSEvent) -> Hit? {
+        let p = convert(e.locationInWindow, from: nil)
+        // Screen edges count, as on Plasma: slamming the pointer into a corner or the bottom still hits.
+        let q = NSPoint(x: min(max(p.x, 4), bounds.width - 5), y: bounds.midY)
+        return zones.first { $0.1.contains(q) }?.0
+    }
+    override func mouseMoved(with e: NSEvent) {
+        let h = hit(e)
+        if h == hover { return }
+        hover = h
+        switch h {
+        case .task(let i): toolTip = tasks[i].name
+        case .kickoff: toolTip = "Application Launcher"
+        case .desktop: toolTip = "Peek at Desktop"
+        default: toolTip = nil
+        }
+        needsDisplay = true
+    }
+    override func mouseExited(with e: NSEvent) { hover = nil; needsDisplay = true }
+
+    func open(_ url: URL) { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
+    func settings(_ pane: String) { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:\(pane)")!) }
+
+    override func mouseDown(with e: NSEvent) {
+        if e.modifierFlags.contains(.control) { return rightMouseDown(with: e) }
+        switch hit(e) {
+        case .kickoff:
+            // Launchpad on macOS 15; /Applications if it is missing.
+            let launchpad = URL(fileURLWithPath: "/System/Applications/Launchpad.app")
+            if FileManager.default.fileExists(atPath: launchpad.path) { open(launchpad) }
+            else { NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications")) }
+        case .task(let i):
+            let t = tasks[i]
+            if let app = t.app, app.processIdentifier == NSWorkspace.shared.frontmostApplication?.processIdentifier {
+                app.hide()
+            } else if let url = t.url {
+                t.app?.unhide()
+                open(url)   // also reopens a window if the app has none
+            }
+        case .desktop:
+            if peeked.isEmpty {
+                peeked = tasks.compactMap { $0.app }.filter { !$0.isHidden }
+                peeked.forEach { $0.hide() }
+            } else {
+                peeked.forEach { $0.unhide() }
+                peeked = []
+            }
+        case .net: settings("com.apple.wifi-settings-extension")
+        case .sound: settings("com.apple.Sound-Settings.extension")
+        case .battery: settings("com.apple.Battery-Settings.extension")
+        case .clock: open(URL(fileURLWithPath: "/System/Applications/Calendar.app"))
+        case .arrow: showMenu(e, nil)
+        case nil: break
+        }
+    }
+    override func rightMouseDown(with e: NSEvent) {
+        if case .task(let i)? = hit(e) { showMenu(e, tasks[i]) } else { showMenu(e, nil) }
+    }
+    func showMenu(_ e: NSEvent, _ task: Task?) {
+        let menu = NSMenu()
+        if let app = task?.app {
+            let q = menu.addItem(withTitle: "Quit \(task!.name)", action: #selector(quitApp(_:)), keyEquivalent: "")
+            q.target = self
+            q.representedObject = app
+            menu.addItem(.separator())
+        }
+        menu.addItem(withTitle: "Quit KDE Panel (restore macOS Dock)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        NSMenu.popUpContextMenu(menu, with: e, for: self)
+    }
+    @objc func quitApp(_ item: NSMenuItem) { (item.representedObject as? NSRunningApplication)?.terminate() }
+}
+
+// MARK: - App
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var window: NSWindow!
+    var view: PanelView!
+    var signals: [DispatchSourceSignal] = []
+    var tileSize = 36
+    var attempts = 0
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        for s in [SIGINT, SIGTERM, SIGHUP] {   // Ctrl+C, kill, closing the Terminal tab
+            signal(s, SIG_IGN)
+            let src = DispatchSource.makeSignalSource(signal: s, queue: .main)
+            src.setEventHandler { NSApp.terminate(nil) }
+            src.resume()
+            signals.append(src)
+        }
+
+        view = PanelView(frame: .zero)
+        window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        window.title = "KDE Panel"
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1)
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary]
+        window.acceptsMouseMovedEvents = true
+        window.hasShadow = false
+        window.contentView = view
+        place()
+        view.refresh()
+        window.orderFrontRegardless()
+
+        RealDock.reserve(tileSize: tileSize)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.calibrate() }
+
+        let nc = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+                     NSWorkspace.didActivateApplicationNotification, NSWorkspace.didHideApplicationNotification,
+                     NSWorkspace.didUnhideApplicationNotification] {
+            nc.addObserver(forName: name, object: nil, queue: .main) { _ in self.view.refresh() }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main) { _ in self.place() }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in self.view.needsDisplay = true }
+    }
+
+    // Space the real Dock is currently reserving at the bottom of the main screen.
+    var reserved: CGFloat {
+        guard let s = NSScreen.screens.first else { return 0 }
+        return s.visibleFrame.minY - s.frame.minY
+    }
+
+    // Resize the hidden Dock until the reserved strip matches the panel.
+    func calibrate() {
+        let r = reserved
+        print("Dock reserves \(Int(r))pt (tilesize \(tileSize))")
+        let wanted = min(128, max(16, tileSize + Int(barHeight - r)))
+        if r > 0, abs(r - barHeight) > 1, wanted != tileSize, attempts < 3 {
+            attempts += 1
+            tileSize = wanted
+            RealDock.reserve(tileSize: tileSize)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.calibrate() }
+        }
+        place()
+    }
+
+    func place() {
+        guard let s = NSScreen.screens.first else { return }
+        // Never shorter than the reserved strip, so the real Dock can't peek out.
+        window.setFrame(NSRect(x: s.frame.minX, y: s.frame.minY, width: s.frame.width,
+                               height: max(barHeight, reserved)), display: true)
+    }
+
+    func applicationWillTerminate(_ n: Notification) { RealDock.restore() }
+}
+
+// `--render out.png` saves a picture of the panel without touching the Dock.
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--render" {
+    _ = NSApplication.shared
+    let v = PanelView(frame: NSRect(x: 0, y: 0, width: NSScreen.screens[0].frame.width, height: barHeight))
+    v.refresh()
+    let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
+    v.cacheDisplay(in: v.bounds, to: rep)
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))
+    exit(0)
+}
+
+setvbuf(stdout, nil, _IOLBF, 0)
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()
