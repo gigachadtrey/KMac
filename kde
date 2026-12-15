@@ -5,9 +5,10 @@
 # kde permissions   walk through the macOS privacy settings the panel needs
 SELF="$0"; while [ -L "$SELF" ]; do T=$(readlink "$SELF"); case "$T" in /*) SELF="$T";; *) SELF="$(dirname "$SELF")/$T";; esac; done
 HERE="$(cd "$(dirname "$SELF")" && pwd)"
-APP="$HERE/build/KDEDock.app"
+APP=""
+for c in /Applications/KDEDock.app "$HOME/Applications/KDEDock.app" "$HERE/build/KDEDock.app"; do [ -x "$c/Contents/MacOS/KDEDock" ] && { APP="$c"; break; }; done
 BIN="$APP/Contents/MacOS/KDEDock"
-[ -x "$BIN" ] || { echo "Not built yet. Run ./install.sh in $HERE first." >&2; exit 1; }
+[ -n "$APP" ] || { echo "Not built yet. Run ./install.sh in $HERE first." >&2; exit 1; }
 stop() {
     pkill -TERM -f "$BIN" || return 1
     while pgrep -f "$BIN" >/dev/null; do sleep 0.2; done

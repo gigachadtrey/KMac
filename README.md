@@ -27,9 +27,9 @@ cd KMac
 ./install.sh
 ```
 
-`install.sh` compiles the app into `build/KDEDock.app`, signs it ad hoc and links a `kde` command into `/opt/homebrew/bin`, `/usr/local/bin` or `~/.local/bin`, whichever is writable. Make sure that folder is on your `PATH`.
+`install.sh` compiles the app, signs it ad hoc and installs **KDEDock.app** into `/Applications` (or `~/Applications` if that isn't writable), so you can open it from Applications or Launchpad. It also links a `kde` command into `/opt/homebrew/bin`, `/usr/local/bin` or `~/.local/bin`, whichever is writable. Make sure that folder is on your `PATH`.
 
-Then grant the permissions and start it:
+Then grant the permissions and start it, either by opening **KDE Dock** from Applications or from a terminal:
 
 ```sh
 kde permissions    # walks through each macOS privacy pane, one at a time
@@ -51,6 +51,8 @@ macOS asks for these. The panel works without them, but the matching features do
 
 **Rebuilding resets these.** The app is signed ad hoc, so macOS forgets its grants every time you run `./install.sh`. Run `kde permissions` again after rebuilding.
 
+**Settings:** right-click the taskbar and choose **KDE Dock Settings…** (clock, badges, Start menu columns, open at login, Spectacle options and the permission walk-through).
+
 ## Commands
 
 ```sh
@@ -67,6 +69,7 @@ The panel takes over the Dock's place at the bottom of the screen. Quitting it (
 ```sh
 kde stop
 rm "$(command -v kde)"
+rm -rf /Applications/KDEDock.app ~/Applications/KDEDock.app
 rm -rf ~/path/to/KMac
 ```
 
@@ -75,6 +78,7 @@ rm -rf ~/path/to/KMac
 - `Sources/`: the Swift code. `main.swift` is the panel, `Popups.swift` and `Applets.swift` the tray popups and Kickoff, `Klipper.swift` the clipboard, `Spectacle*.swift` the screenshot and recording tool.
 - `app/`: the app's `Info.plist` and its resources (Breeze icons).
 - `kde`: the launcher script.
+- `install.sh`: builds and installs everything.
 
 ## Credits and license
 

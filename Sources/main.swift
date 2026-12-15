@@ -677,6 +677,8 @@ final class PanelView: NSView {
             e.append(MenuEntry(title: "Enable badges, window lists, tray…", symbol: "lock.open") { askForAccessibility() })
             e.append(.line)
         }
+        e.append(MenuEntry(title: "KDE Dock Settings…", symbol: "gearshape") { KDEDockSettings.show() })
+        e.append(.line)
         e.append(MenuEntry(title: "Quit KDE Panel (restore Dock)", symbol: "power") { NSApp.terminate(nil) })
         return e
     }
