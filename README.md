@@ -16,6 +16,28 @@ A KDE Plasma desktop for macOS: a Plasma-style taskbar and system tray, the Kick
   - **Recording:** screen recording with a dimmed screen and a dotted outline around the area. It writes H.264/AAC MP4 files that play in QuickTime and on Windows, or GIFs.
   - **Editor window:** shows up in the taskbar and in ⌘Tab while it is open.
 
+## Screenshots
+
+**Taskbar and system tray**
+
+![Taskbar](docs/screenshots/taskbar.png)
+
+**Kickoff start menu**
+
+![Start menu](docs/screenshots/start-menu.png)
+
+| Control Center | Calendar |
+| --- | --- |
+| ![Control Center](docs/screenshots/control-center.png) | ![Calendar](docs/screenshots/calendar.png) |
+
+**Klipper clipboard** (history, and the in-popup editor)
+
+![Clipboard](docs/screenshots/clipboard.png)
+
+**Spectacle** editor with its annotation tools
+
+![Spectacle editor](docs/screenshots/spectacle-editor.png)
+
 ## Requirements
 
 - macOS 15 or later. Developed and tested on an Apple Silicon Mac; Intel is untested.
