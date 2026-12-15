@@ -5,7 +5,7 @@ import CoreLocation
 import CoreServices
 import ApplicationServices
 
-// `kde permissions`: asks macOS for each permission in turn, as this app. Asking is what puts KDE Dock in the list
+// `kde permissions`: asks macOS for each permission in turn, as this app. Asking is what puts KMac in the list
 // of each Privacy pane, so it only has to be switched on. Each pane is opened, and the next step starts when the
 // permission is on, or when Return is pressed in the terminal (which creates the skip file).
 
@@ -70,7 +70,7 @@ func runPermissions() -> Never {
             step.request()
             spin(0.8)
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(step.pane)")!)
-            print("  Turn on KDE Dock in the window that opened. It moves on by itself, or press Return here to skip.")
+            print("  Turn on KMac in the window that opened. It moves on by itself, or press Return here to skip.")
             fflush(stdout)
             let started = Date()
             while !step.granted() && !FileManager.default.fileExists(atPath: skip) && Date().timeIntervalSince(started) < 300 { spin(0.5) }

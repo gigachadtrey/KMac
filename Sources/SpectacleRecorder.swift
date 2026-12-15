@@ -37,7 +37,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate {
     func start(_ target: RecordTarget, to url: URL, pointer: Bool, systemAudio: Bool, microphone: Bool, exclude: [CGWindowID]) async throws {
         let content: SCShareableContent
         do { content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
-        catch { throw RecordError(message: "Allow Screen Recording for KDE Dock in System Settings › Privacy & Security, then try again.") }
+        catch { throw RecordError(message: "Allow Screen Recording for KMac in System Settings › Privacy & Security, then try again.") }
         let skip = content.windows.filter { exclude.contains($0.windowID) }
         let config = SCStreamConfiguration()
         let filter: SCContentFilter

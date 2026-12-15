@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// "KDE Dock Settings": the panel's own options in one window.
-struct KDEDockSettingsView: View {
+/// "KMac Settings": the panel's own options in one window.
+struct KMacSettingsView: View {
     @ObservedObject var p = Prefs.shared
     @State private var login = isLoginItem(Bundle.main.bundleURL)
     var body: some View {
@@ -10,7 +10,7 @@ struct KDEDockSettingsView: View {
             Section("Taskbar") {
                 Toggle("Show unread badges on app icons", isOn: $p.badges)
                 Stepper("Start menu columns: \(p.columns)", value: $p.columns, in: 2...6)
-                Toggle("Open KDE Dock at login", isOn: Binding(get: { login }, set: { login = $0; setLoginItem(Bundle.main.bundleURL, $0) }))
+                Toggle("Open KMac at login", isOn: Binding(get: { login }, set: { login = $0; setLoginItem(Bundle.main.bundleURL, $0) }))
             }
             Section("Clock") {
                 Toggle("24-hour clock", isOn: $p.clock24)
@@ -39,14 +39,14 @@ func runPermissionFlow() {
     if err != nil { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy")!) }
 }
 
-final class KDEDockSettings {
+final class KMacSettings {
     static var window: NSWindow?
     static func show() {
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "KDE Dock Settings"
+            w.title = "KMac Settings"
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: KDEDockSettingsView())
+            w.contentView = NSHostingView(rootView: KMacSettingsView())
             w.center()
             window = w
         }

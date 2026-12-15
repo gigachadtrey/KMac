@@ -6,8 +6,8 @@
 SELF="$0"; while [ -L "$SELF" ]; do T=$(readlink "$SELF"); case "$T" in /*) SELF="$T";; *) SELF="$(dirname "$SELF")/$T";; esac; done
 HERE="$(cd "$(dirname "$SELF")" && pwd)"
 APP=""
-for c in /Applications/KDEDock.app "$HOME/Applications/KDEDock.app" "$HERE/build/KDEDock.app"; do [ -x "$c/Contents/MacOS/KDEDock" ] && { APP="$c"; break; }; done
-BIN="$APP/Contents/MacOS/KDEDock"
+for c in /Applications/KMac.app "$HOME/Applications/KMac.app" "$HERE/build/KMac.app"; do [ -x "$c/Contents/MacOS/KMac" ] && { APP="$c"; break; }; done
+BIN="$APP/Contents/MacOS/KMac"
 [ -n "$APP" ] || { echo "Not built yet. Run ./install.sh in $HERE first." >&2; exit 1; }
 stop() {
     pkill -TERM -f "$BIN" || return 1
@@ -20,10 +20,10 @@ start() {
     echo "KDE panel started."
 }
 permissions() {
-    APP="${BIN%/Contents/MacOS/KDEDock}"
+    APP="${BIN%/Contents/MacOS/KMac}"
     OUT=/tmp/kde-perm.out
     rm -f /tmp/kde-perm.skip "$OUT"; : > "$OUT"
-    echo "Asking macOS for each permission as KDE Dock, one at a time."
+    echo "Asking macOS for each permission as KMac, one at a time."
     # It must run as the app, not as this terminal, or macOS would list the wrong program.
     open -n --stdout "$OUT" --stderr "$OUT" "$APP" --args --permissions
     tail -f "$OUT" &

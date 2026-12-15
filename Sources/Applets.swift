@@ -355,7 +355,7 @@ final class BluetoothModel: ObservableObject {
     func run(_ args: [String], _ doing: String) {
         status = doing
         runBluetooth(args) { ok in
-            self.status = ok ? "" : "That didn't work. Allow KDE Dock under Privacy & Security, Bluetooth, and check the device is nearby."
+            self.status = ok ? "" : "That didn't work. Allow KMac under Privacy & Security, Bluetooth, and check the device is nearby."
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.load() }
         }
     }

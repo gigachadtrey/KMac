@@ -3,11 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleExecutable</key>
-	<string>KDEDock</string>
+	<string>KMac</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.custom.kdedock</string>
 	<key>CFBundleName</key>
-	<string>KDE Dock</string>
+	<string>KMac</string>
+	<key>CFBundleDisplayName</key>
+	<string>KMac</string>
+	<key>CFBundleIconFile</key>
+	<string>KMac</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>LSUIElement</key>

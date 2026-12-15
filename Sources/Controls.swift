@@ -73,7 +73,7 @@ func runTool(_ path: String, _ args: [String], _ done: @escaping (String) -> Voi
 
 // MARK: - Bluetooth helper
 // Controlling Bluetooth needs a permission. It is done by a second copy of this program that macOS
-// treats as its own app, so the prompt names KDE Dock, and a refusal can't take the panel down.
+// treats as its own app, so the prompt names KMac, and a refusal can't take the panel down.
 
 func bluetoothHelper(_ args: [String]) -> Int32 {
     let library = dlopen("/System/Library/Frameworks/IOBluetooth.framework/IOBluetooth", RTLD_NOW)

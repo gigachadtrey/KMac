@@ -1,5 +1,7 @@
 # KMac
 
+<img src="docs/icon.png" width="128" alt="KMac icon">
+
 A KDE Plasma desktop for macOS: a Plasma-style taskbar and system tray, the Kickoff start menu, applet popups, a Klipper clipboard manager, and a port of Spectacle (screenshots and screen recording). It is written in Swift and AppKit/SwiftUI, and modelled on the real KDE source and appearance. The normal macOS menu bar stays where it is.
 
 > KMac is not affiliated with or endorsed by KDE. It is an unofficial look-alike. KDE plugins cannot be loaded on macOS; everything here is a re-implementation.
@@ -27,9 +29,9 @@ cd KMac
 ./install.sh
 ```
 
-`install.sh` compiles the app, signs it ad hoc and installs **KDEDock.app** into `/Applications` (or `~/Applications` if that isn't writable), so you can open it from Applications or Launchpad. It also links a `kde` command into `/opt/homebrew/bin`, `/usr/local/bin` or `~/.local/bin`, whichever is writable. Make sure that folder is on your `PATH`.
+`install.sh` compiles the app, signs it ad hoc and installs **KMac.app** into `/Applications` (or `~/Applications` if that isn't writable), so you can open it from Applications or Launchpad. It also links a `kde` command into `/opt/homebrew/bin`, `/usr/local/bin` or `~/.local/bin`, whichever is writable. Make sure that folder is on your `PATH`.
 
-Then grant the permissions and start it, either by opening **KDE Dock** from Applications or from a terminal:
+Then grant the permissions and start it, either by opening **KMac** from Applications or from a terminal:
 
 ```sh
 kde permissions    # walks through each macOS privacy pane, one at a time
@@ -51,7 +53,7 @@ macOS asks for these. The panel works without them, but the matching features do
 
 **Rebuilding resets these.** The app is signed ad hoc, so macOS forgets its grants every time you run `./install.sh`. Run `kde permissions` again after rebuilding.
 
-**Settings:** right-click the taskbar and choose **KDE Dock Settings…** (clock, badges, Start menu columns, open at login, Spectacle options and the permission walk-through).
+**Settings:** right-click the taskbar and choose **KMac Settings…** (clock, badges, Start menu columns, open at login, Spectacle options and the permission walk-through).
 
 ## Commands
 
@@ -69,7 +71,7 @@ The panel takes over the Dock's place at the bottom of the screen. Quitting it (
 ```sh
 kde stop
 rm "$(command -v kde)"
-rm -rf /Applications/KDEDock.app ~/Applications/KDEDock.app
+rm -rf /Applications/KMac.app ~/Applications/KMac.app
 rm -rf ~/path/to/KMac
 ```
 
